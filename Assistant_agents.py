@@ -23,7 +23,7 @@ if not _groq_key:
     )
 os.environ["GROQ_API_KEY"] = _groq_key  # crewai/litellm reads this directly
 local_llm = LLM(
-    model="groq/llama-3.3-70b-versatile",
+    model="groq/openai/gpt-oss-120b",
     api_key=_groq_key,
     temperature=0.1,
     max_retries=3,
