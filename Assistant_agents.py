@@ -105,6 +105,15 @@ fast_llm = fast_llm or openrouter_alt_llm or openrouter_llm or hf_llm or local_l
 if local_llm is None:
     raise RuntimeError("No usable LLM could be created. Check API keys.")
 
+# Researcher needs reliable TOOL CALLING (DuckDuckGo). gpt-oss-20b on Groq often fails
+# with 'output_parse_failed', so the researcher tries Nemotron first, then Groq 120b.
+# run_execution() in Assistant_daily.py walks this chain if one model errors out.
+RESEARCHER_LLM_CHAIN = [
+    m for m in (openrouter_llm, primary_llm, openrouter_alt_llm, fast_llm, hf_llm)
+    if m is not None
+]
+researcher_llm = RESEARCHER_LLM_CHAIN[0]
+
 
 # --- Lightweight DuckDuckGo search ---
 @tool("DuckDuckGo Search")
@@ -197,7 +206,7 @@ researcher = Agent(
         "Use search when needed. Prefer 2025–2026 sources. "
         "Bullets only. No meta-commentary."
     ),
-    llm=fast_llm,
+    llm=researcher_llm,
     tools=[duckduckgo_search],
     allow_delegation=False,
     verbose=False,
