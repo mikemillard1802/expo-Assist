@@ -32,13 +32,13 @@ def _secret(name: str) -> Optional[str]:
         pass
     return os.environ.get(name)
 
-for key in ("GROQ_API_KEY", "OPENROUTER_API_KEY", "HF_API_KEY", "HUGGINGFACE_API_KEY"):
+for key in ("GROQ_API_KEY", "HF_API_KEY", "HUGGINGFACE_API_KEY"):
     val = _secret(key)
     if val:
         os.environ[key] = val
 
 # ── Cloud LLM providers (no Ollama) ──────────────────────────────────
-# Order: Groq (fast) → OpenRouter → Hugging Face
+# Order: Groq (fast) → Hugging Face
 PROVIDERS = []
 
 if os.environ.get("GROQ_API_KEY"):
@@ -49,16 +49,7 @@ if os.environ.get("GROQ_API_KEY"):
             "base_url": "https://api.groq.com/openai/v1",
             "api_key": os.environ["GROQ_API_KEY"],
         }
-    )
 
-if os.environ.get("OPENROUTER_API_KEY"):
-    PROVIDERS.append(
-        {
-            "name": "OpenRouter",
-            "model": "deepseek/deepseek-v4.1-flash",
-            "base_url": "https://openrouter.ai/api/v1",
-            "api_key": os.environ["OPENROUTER_API_KEY"],
-        }
     )
 
 # HF OpenAI-compatible router (Inference Providers / router)
@@ -81,8 +72,8 @@ def cloud_chat(messages: list, temperature: float = 0.2) -> tuple[str, str]:
     """
     if not PROVIDERS:
         raise RuntimeError(
-            "No cloud API keys found. Set GROQ_API_KEY, OPENROUTER_API_KEY, "
-            "and/or HF_API_KEY in Streamlit secrets or environment."
+            "No cloud API keys found. Set GROQ_API_KEY, HF_API_KE, "
+            "in Streamlit secrets or environment."
         )
 
     errors = []
