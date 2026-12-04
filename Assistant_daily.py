@@ -1,5 +1,6 @@
 # Assistant_daily.py
 # Local Orchestrator Assistant — plan, human gate, then specialists
+# LLM routing lives in Assistant_agents.py (Groq -> OpenRouter free Nemotron/Gemma -> HF)
 
 import os
 from datetime import datetime
@@ -24,41 +25,25 @@ plan_task = Task(
     agent=orchestrator,
 )
 
-# --- Phase 2: Specialists execute (use plan + goal) ---
+# --- Phase 2: Specialists execute (descriptions are filled in by run_execution) ---
 research_task = Task(
-    description=(
-        "Human goal:\n{goal}\n\n"
-        "Orchestrator plan:\n{plan}\n\n"
-        "Execute the research portion of the plan. "
-        "If the plan has no research, provide a short note and 3 key context bullets."
-    ),
+    description="Placeholder: replaced in run_execution().",
     expected_output="Research bullets with sources when possible",
     agent=researcher,
-    context=[plan_task],
 )
 
 write_task = Task(
-    description=(
-        "Human goal:\n{goal}\n\n"
-        "Orchestrator plan:\n{plan}\n\n"
-        "Research:\n{research}\n\n"
-        "Execute the writing portion of the plan. "
-        "Deliver only the requested artifact(s)."
-    ),
+    description="Placeholder: replaced in run_execution().",
     expected_output="Writer deliverable only",
     agent=writer,
-    context=[plan_task, research_task],
+    context=[research_task],
 )
 
 validate_task = Task(
-    description=(
-        "Human goal:\n{goal}\n\n"
-        "Orchestrator plan:\n{plan}\n\n"
-        "Produce the validation / next-steps report per the plan and your role."
-    ),
+    description="Placeholder: replaced in run_execution().",
     expected_output="Markdown validation report",
     agent=report_writer,
-    context=[plan_task, research_task, write_task],
+    context=[research_task, write_task],
 )
 
 
@@ -74,7 +59,9 @@ def run_planner(goal: str) -> str:
 
 
 def run_execution(goal: str, plan: str) -> str:
-    # Inject plan into specialist tasks via inputs + description placeholders
+    # The plan is injected directly into each description. We do NOT pass `inputs`
+    # to kickoff here: CrewAI would try to interpolate any {braces} in the LLM-written
+    # plan (JSON snippets, code, etc.) and raise a KeyError.
     research_task.description = (
         f"Human goal:\n{goal}\n\nOrchestrator plan:\n{plan}\n\n"
         "Execute the research portion of the plan. "
@@ -82,10 +69,12 @@ def run_execution(goal: str, plan: str) -> str:
     )
     write_task.description = (
         f"Human goal:\n{goal}\n\nOrchestrator plan:\n{plan}\n\n"
+        "Use the research output provided as context. "
         "Execute the writing portion of the plan. Output only the artifact(s)."
     )
     validate_task.description = (
         f"Human goal:\n{goal}\n\nOrchestrator plan:\n{plan}\n\n"
+        "Use the research and writer outputs provided as context. "
         "Produce the validation / next-steps report."
     )
 
@@ -96,7 +85,7 @@ def run_execution(goal: str, plan: str) -> str:
         verbose=True,
         memory=False,
     )
-    return str(exec_crew.kickoff(inputs={"goal": goal, "plan": plan}))
+    return str(exec_crew.kickoff())
 
 
 def deep_research(goal: str, auto_confirm: bool = True) -> str:
