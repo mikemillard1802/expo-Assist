@@ -23,6 +23,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+
 # ── Secrets → env ────────────────────────────────────────────────────
 def _secret(name: str) -> Optional[str]:
     try:
@@ -32,13 +33,15 @@ def _secret(name: str) -> Optional[str]:
         pass
     return os.environ.get(name)
 
-for key in ("GROQ_API_KEY", "HF_API_KEY", "HUGGINGFACE_API_KEY"):
+
+for key in ("GROQ_API_KEY", "OPENROUTER_API_KEY", "HF_API_KEY", "HUGGINGFACE_API_KEY"):
     val = _secret(key)
     if val:
         os.environ[key] = val
 
+
 # ── Cloud LLM providers (no Ollama) ──────────────────────────────────
-# Order: Groq (fast) → Hugging Face
+# Order: Groq (primary) → OpenRouter → Hugging Face
 PROVIDERS = []
 
 if os.environ.get("GROQ_API_KEY"):
@@ -49,10 +52,20 @@ if os.environ.get("GROQ_API_KEY"):
             "base_url": "https://api.groq.com/openai/v1",
             "api_key": os.environ["GROQ_API_KEY"],
         }
-
     )
 
-# HF OpenAI-compatible router (Inference Providers / router)
+# OpenRouter backup
+if os.environ.get("OPENROUTER_API_KEY"):
+    PROVIDERS.append(
+        {
+            "name": "OpenRouter",
+            "model": "deepseek/deepseek-v4.1-flash",
+            "base_url": "https://openrouter.ai/api/v1",
+            "api_key": os.environ["OPENROUTER_API_KEY"],
+        }
+    )
+
+# HF OpenAI-compatible router
 _hf_key = os.environ.get("HF_API_KEY") or os.environ.get("HUGGINGFACE_API_KEY")
 if _hf_key:
     PROVIDERS.append(
@@ -72,8 +85,8 @@ def cloud_chat(messages: list, temperature: float = 0.2) -> tuple[str, str]:
     """
     if not PROVIDERS:
         raise RuntimeError(
-            "No cloud API keys found. Set GROQ_API_KEY, HF_API_KE, "
-            "in Streamlit secrets or environment."
+            "No cloud API keys found. Set GROQ_API_KEY, OPENROUTER_API_KEY, "
+            "and/or HF_API_KEY in Streamlit secrets or environment."
         )
 
     errors = []
@@ -113,24 +126,26 @@ if "research_output" not in st.session_state:
 if "active_provider" not in st.session_state:
     st.session_state.active_provider = PROVIDERS[0]["name"] if PROVIDERS else "None"
 
+
 # ── Header ───────────────────────────────────────────────────────────
 st.title("🦾 Hybrid Assistant")
 st.write("Chat uses **cloud LLMs** (Groq → OpenRouter → HF). Search uses **DuckDuckGo**.")
-st.caption("Deep research runs the crew · Artifacts → `daily_artifacts/`")
+st.caption("Deep research runs the crew · Artifacts → daily_artifacts/")
+
 
 # ── Sidebar ──────────────────────────────────────────────────────────
 with st.sidebar:
     st.markdown("### Modes")
     st.markdown("- **Chat** — cloud LLM (not Ollama)")
-    st.markdown("- **`search:`** — DuckDuckGo + cloud summary")
-    st.markdown("- **`/research`** — full crew")
+    st.markdown("- *search:** — DuckDuckGo + cloud summary")
+    st.markdown("- */research** — full crew")
     st.markdown("- **Research panel** — crew without slash command")
     st.markdown("---")
     st.markdown("### Active stack")
     if PROVIDERS:
         st.success("Cloud LLM · no local Ollama")
         for p in PROVIDERS:
-            st.caption(f"• {p['name']}: `{p['model']}`")
+            st.caption(f"• {p['name']}: {p['model']}")
         st.info(f"Last chat provider: **{st.session_state.active_provider}**")
     else:
         st.error("No API keys in secrets")
@@ -138,7 +153,7 @@ with st.sidebar:
     st.markdown("### Tips")
     st.markdown("- Search is always external (DDG)")
     st.markdown("- Chat never calls localhost Ollama")
-    st.markdown("- Crew may still use its own LLM config in `Assistant_daily`")
+    st.markdown("- Crew may still use its own LLM config in Assistant_agents")
     st.markdown("---")
     if st.button("Clear chat"):
         st.session_state.messages = st.session_state.messages[:1]
@@ -184,7 +199,7 @@ if prompt:
         if lower.startswith("/research"):
             goal = prompt[len("/research") :].strip()
             if not goal:
-                ans = "Usage: `/research <goal>`"
+                ans = "Usage: /research <goal>"
             else:
                 with st.spinner("Crew running (may take several minutes)..."):
                     try:
@@ -197,11 +212,11 @@ if prompt:
         elif lower.startswith("search:"):
             q = prompt[len("search:") :].strip()
             if not q:
-                ans = "Usage: `search: <query>`"
+                ans = "Usage: search: <query>"
             else:
                 with st.spinner("DuckDuckGo search + cloud summary..."):
                     try:
-                        snip = quick_search(q)  # external DDG
+                        snip = quick_search(q)
                         summary_messages = _messages_for_api() + [
                             {
                                 "role": "user",
@@ -231,7 +246,7 @@ st.divider()
 st.subheader("🔬 Research / Crew")
 st.write(
     "Quick search uses **DuckDuckGo** only. "
-    "**Run crew** calls `deep_research` (configure that module for cloud if needed)."
+    "**Run crew** calls deep_research (configure that module for cloud if needed)."
 )
 
 research_goal = st.text_area(
