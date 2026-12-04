@@ -45,7 +45,7 @@ if os.environ.get("GROQ_API_KEY"):
     PROVIDERS.append(
         {
             "name": "Groq",
-            "model": "groq/openai/gpt-oss-120b",
+            "model": "openai/gpt-oss-120b",
             "base_url": "https://api.groq.com/openai/v1",
             "api_key": os.environ["GROQ_API_KEY"],
         }
@@ -55,7 +55,7 @@ if os.environ.get("OPENROUTER_API_KEY"):
     PROVIDERS.append(
         {
             "name": "OpenRouter",
-            "model": "meta-llama/llama-3.3-70b-instruct",
+            "model": "deepseek/deepseek-v4.1-flash",
             "base_url": "https://openrouter.ai/api/v1",
             "api_key": os.environ["OPENROUTER_API_KEY"],
         }
@@ -67,7 +67,7 @@ if _hf_key:
     PROVIDERS.append(
         {
             "name": "Hugging Face",
-            "model": "mistralai/Mistral-7B-Instruct-v0.3",
+            "model": "Qwen/Qwen2.5-Coder-32B-Instruct",
             "base_url": "https://router.huggingface.co/v1",
             "api_key": _hf_key,
         }
