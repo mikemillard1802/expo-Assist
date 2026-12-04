@@ -61,6 +61,7 @@ validate_task = Task(
     context=[plan_task, research_task, write_task],
 )
 
+
 def run_planner(goal: str) -> str:
     plan_crew = Crew(
         agents=[orchestrator],
@@ -70,6 +71,7 @@ def run_planner(goal: str) -> str:
         memory=False,
     )
     return str(plan_crew.kickoff(inputs={"goal": goal}))
+
 
 def run_execution(goal: str, plan: str) -> str:
     # Inject plan into specialist tasks via inputs + description placeholders
@@ -95,6 +97,8 @@ def run_execution(goal: str, plan: str) -> str:
         memory=False,
     )
     return str(exec_crew.kickoff(inputs={"goal": goal, "plan": plan}))
+
+
 def deep_research(goal: str, auto_confirm: bool = True) -> str:
     """
     Non-interactive entry point for the Streamlit app.
@@ -107,7 +111,7 @@ def deep_research(goal: str, auto_confirm: bool = True) -> str:
         f.write(f"# Swarm Plan\n\nGoal: {goal}\n\n{plan}\n")
 
     if not auto_confirm:
-        return plan  # planning-only mode, if you ever want it
+        return plan  # planning-only mode
 
     result = run_execution(goal, plan)
 
@@ -167,9 +171,11 @@ def quick_search(query: str) -> str:
         return "No results found."
 
     return "\n".join(f"- {s}" for s in snippets)
+
+
 if __name__ == "__main__":
     print("=" * 60)
-    print("LOCAL ORCHESTRATOR ASSISTANT (Ollama)")
+    print("LOCAL ORCHESTRATOR ASSISTANT")
     print("=" * 60)
 
     user_goal = input("\nGoal: ").strip()
