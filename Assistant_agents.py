@@ -1,7 +1,7 @@
 # Assistant_agents.py
 # Local Orchestrator + specialist pool
 # Primary: Groq (openai/gpt-oss-120b)
-# Backup:  OpenRouter (deepseek/deepseek-v4.1-flash)
+# Backup:  OpenRouter FREE (nvidia/nemotron-3-ultra-550b-a55b:free) - agentic / tool-calling
 # Fallback: Hugging Face (Qwen/Qwen2.5-Coder-32B-Instruct)
 
 import os
@@ -9,6 +9,10 @@ import requests
 import streamlit as st
 from crewai import Agent, LLM
 from crewai.tools import tool
+
+# Free OpenRouter models (verified on openrouter.ai)
+OPENROUTER_MODEL = "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"   # best for agentic work
+OPENROUTER_MODEL_ALT = "openrouter/google/gemma-4-31b-it:free"           # lighter alternate
 
 
 def _secret(name: str):
@@ -41,7 +45,7 @@ if not _groq_key and not _or_key and not _hf_key:
     )
 
 
-# ── LLM definitions (correct provider prefixes) ─────────────────────────────
+# ── LLM definitions ─────────────────────────────────────────────────────────
 # Primary – Groq
 if _groq_key:
     primary_llm = LLM(
@@ -51,7 +55,7 @@ if _groq_key:
         max_retries=3,
     )
     fast_llm = LLM(
-        model="groq/llama-3.1-8b-instant",
+        model="groq/openai/gpt-oss-20b",
         api_key=_groq_key,
         temperature=0.1,
         max_retries=3,
@@ -60,16 +64,26 @@ else:
     primary_llm = None
     fast_llm = None
 
-# Backup – OpenRouter
+# Backup – OpenRouter (FREE: Nemotron 3 Ultra, strong at planning + tool calling)
 if _or_key:
     openrouter_llm = LLM(
-        model="openrouter/deepseek/deepseek-v4.1-flash",
+        model=OPENROUTER_MODEL,
         api_key=_or_key,
+        base_url="https://openrouter.ai/api/v1",
+        temperature=0.1,
+        max_retries=3,
+    )
+    # Lighter free alternate, used for the specialist pool if Groq is missing
+    openrouter_alt_llm = LLM(
+        model=OPENROUTER_MODEL_ALT,
+        api_key=_or_key,
+        base_url="https://openrouter.ai/api/v1",
         temperature=0.1,
         max_retries=3,
     )
 else:
     openrouter_llm = None
+    openrouter_alt_llm = None
 
 # Tertiary – Hugging Face
 if _hf_key:
@@ -83,9 +97,10 @@ else:
     hf_llm = None
 
 # Choose the best available LLM for agents
-# Priority: Groq → OpenRouter → Hugging Face
+# Orchestrator: Groq -> OpenRouter Nemotron -> HF
+# Specialists:  Groq fast -> OpenRouter Gemma (lighter, fewer rate-limit hits) -> Nemotron -> HF
 local_llm = primary_llm or openrouter_llm or hf_llm
-fast_llm = fast_llm or openrouter_llm or hf_llm or local_llm
+fast_llm = fast_llm or openrouter_alt_llm or openrouter_llm or hf_llm or local_llm
 
 if local_llm is None:
     raise RuntimeError("No usable LLM could be created. Check API keys.")
