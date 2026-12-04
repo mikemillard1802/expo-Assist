@@ -1,11 +1,15 @@
 # Assistant_agents.py
 # Local Orchestrator + specialist pool
+# Primary: Groq (openai/gpt-oss-120b)
+# Backup:  OpenRouter (deepseek/deepseek-v4.1-flash)
+# Fallback: Hugging Face (Qwen/Qwen2.5-Coder-32B-Instruct)
 
 import os
 import requests
 import streamlit as st
 from crewai import Agent, LLM
 from crewai.tools import tool
+
 
 def _secret(name: str):
     try:
@@ -15,26 +19,77 @@ def _secret(name: str):
         pass
     return os.environ.get(name)
 
-_groq_key = _secret("GROQ_API_KEY")
-if not _groq_key:
-    raise RuntimeError(
-        "GROQ_API_KEY not found in st.secrets or environment. "
-        "Set it in Streamlit Cloud → Manage app → Settings → Secrets."
-    )
-os.environ["GROQ_API_KEY"] = _groq_key  # crewai/litellm reads this directly
-local_llm = LLM(
-    model="openai/gpt-oss-120b",
-    api_key=_groq_key,
-    temperature=0.1,
-    max_retries=3,
-)
 
-fast_llm = LLM(
-    model="groq/llama-3.1-8b-instant",
-    api_key=_groq_key,
-    temperature=0.1,
-    max_retries=3,
-)
+# ── Load all keys into environment (LiteLLM / CrewAI read them) ─────────────
+_groq_key = _secret("GROQ_API_KEY")
+_or_key = _secret("OPENROUTER_API_KEY")
+_hf_key = _secret("HF_API_KEY") or _secret("HUGGINGFACE_API_KEY")
+
+if _groq_key:
+    os.environ["GROQ_API_KEY"] = _groq_key
+if _or_key:
+    os.environ["OPENROUTER_API_KEY"] = _or_key
+if _hf_key:
+    os.environ["HF_API_KEY"] = _hf_key
+    os.environ["HUGGINGFACE_API_KEY"] = _hf_key
+
+if not _groq_key and not _or_key and not _hf_key:
+    raise RuntimeError(
+        "No LLM API keys found. Set at least one of: "
+        "GROQ_API_KEY, OPENROUTER_API_KEY, HF_API_KEY "
+        "in Streamlit secrets or environment."
+    )
+
+
+# ── LLM definitions (correct provider prefixes) ─────────────────────────────
+# Primary – Groq
+if _groq_key:
+    primary_llm = LLM(
+        model="groq/openai/gpt-oss-120b",
+        api_key=_groq_key,
+        temperature=0.1,
+        max_retries=3,
+    )
+    fast_llm = LLM(
+        model="groq/llama-3.1-8b-instant",
+        api_key=_groq_key,
+        temperature=0.1,
+        max_retries=3,
+    )
+else:
+    primary_llm = None
+    fast_llm = None
+
+# Backup – OpenRouter
+if _or_key:
+    openrouter_llm = LLM(
+        model="openrouter/deepseek/deepseek-v4.1-flash",
+        api_key=_or_key,
+        temperature=0.1,
+        max_retries=3,
+    )
+else:
+    openrouter_llm = None
+
+# Tertiary – Hugging Face
+if _hf_key:
+    hf_llm = LLM(
+        model="huggingface/Qwen/Qwen2.5-Coder-32B-Instruct",
+        api_key=_hf_key,
+        temperature=0.1,
+        max_retries=3,
+    )
+else:
+    hf_llm = None
+
+# Choose the best available LLM for agents
+# Priority: Groq → OpenRouter → Hugging Face
+local_llm = primary_llm or openrouter_llm or hf_llm
+fast_llm = fast_llm or openrouter_llm or hf_llm or local_llm
+
+if local_llm is None:
+    raise RuntimeError("No usable LLM could be created. Check API keys.")
+
 
 # --- Lightweight DuckDuckGo search ---
 @tool("DuckDuckGo Search")
@@ -47,7 +102,7 @@ def duckduckgo_search(query: str) -> str:
             "https://html.duckduckgo.com/html/",
             params=params,
             headers=headers,
-            timeout=10
+            timeout=10,
         )
         if resp.status_code != 200:
             return f"Search unavailable (HTTP {resp.status_code}). Use general knowledge."
@@ -114,7 +169,7 @@ orchestrator = Agent(
     ),
     llm=local_llm,
     tools=[],
-    allow_delegation=False,  # plan only in sequential mode; see hierarchical note below
+    allow_delegation=False,
     verbose=True,
     max_iter=6,
 )
@@ -127,7 +182,7 @@ researcher = Agent(
         "Use search when needed. Prefer 2025–2026 sources. "
         "Bullets only. No meta-commentary."
     ),
-    llm=fast_llm,    # was local_llm
+    llm=fast_llm,
     tools=[duckduckgo_search],
     allow_delegation=False,
     verbose=False,
@@ -142,7 +197,7 @@ writer = Agent(
         "Output ONLY the artifact requested (posts, brief, outline, spec section). "
         "No JSON, no planning narration."
     ),
-    llm=fast_llm,    # was local_llm
+    llm=fast_llm,
     tools=[],
     allow_delegation=False,
     verbose=False,
@@ -157,7 +212,7 @@ report_writer = Agent(
         "Findings, Risks, Recommendations, Bottom Line. "
         "Ground in research/writer outputs. No fluff."
     ),
-    llm=fast_llm,    # was local_llm
+    llm=fast_llm,
     tools=[],
     allow_delegation=False,
     verbose=False,
