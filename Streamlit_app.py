@@ -41,7 +41,7 @@ for key in ("GROQ_API_KEY", "OPENROUTER_API_KEY", "HF_API_KEY", "HUGGINGFACE_API
 
 
 # ── Cloud LLM providers (no Ollama) ──────────────────────────────────
-# Order: Groq (primary) → OpenRouter → Hugging Face
+# Order: Groq (primary) → OpenRouter free (Nemotron, then Gemma) → Hugging Face
 PROVIDERS = []
 
 if os.environ.get("GROQ_API_KEY"):
@@ -54,12 +54,21 @@ if os.environ.get("GROQ_API_KEY"):
         }
     )
 
-# OpenRouter backup
+# OpenRouter backups (both FREE). Note: no "openrouter/" prefix here; that prefix
+# is only for LiteLLM/CrewAI. The raw OpenRouter API takes the bare slug.
 if os.environ.get("OPENROUTER_API_KEY"):
     PROVIDERS.append(
         {
-            "name": "OpenRouter",
-            "model": "deepseek/deepseek-v4.1-flash",
+            "name": "OpenRouter · Nemotron 3 Ultra (free)",
+            "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+            "base_url": "https://openrouter.ai/api/v1",
+            "api_key": os.environ["OPENROUTER_API_KEY"],
+        }
+    )
+    PROVIDERS.append(
+        {
+            "name": "OpenRouter · Gemma 4 31B (free)",
+            "model": "google/gemma-4-31b-it:free",
             "base_url": "https://openrouter.ai/api/v1",
             "api_key": os.environ["OPENROUTER_API_KEY"],
         }
@@ -92,7 +101,11 @@ def cloud_chat(messages: list, temperature: float = 0.2) -> tuple[str, str]:
     errors = []
     for p in PROVIDERS:
         try:
-            client = OpenAI(base_url=p["base_url"], api_key=p["api_key"])
+            client = OpenAI(
+                base_url=p["base_url"],
+                api_key=p["api_key"],
+                timeout=90,  # free endpoints can be slow / rate limited
+            )
             resp = client.chat.completions.create(
                 model=p["model"],
                 messages=messages,
@@ -129,7 +142,10 @@ if "active_provider" not in st.session_state:
 
 # ── Header ───────────────────────────────────────────────────────────
 st.title("🦾 Hybrid Assistant")
-st.write("Chat uses **cloud LLMs** (Groq → OpenRouter → HF). Search uses **DuckDuckGo**.")
+st.write(
+    "Chat uses **cloud LLMs** (Groq → OpenRouter free: Nemotron / Gemma → HF). "
+    "Search uses **DuckDuckGo**."
+)
 st.caption("Deep research runs the crew · Artifacts → daily_artifacts/")
 
 
@@ -137,8 +153,8 @@ st.caption("Deep research runs the crew · Artifacts → daily_artifacts/")
 with st.sidebar:
     st.markdown("### Modes")
     st.markdown("- **Chat** — cloud LLM (not Ollama)")
-    st.markdown("- *search:** — DuckDuckGo + cloud summary")
-    st.markdown("- */research** — full crew")
+    st.markdown("- **search:** — DuckDuckGo + cloud summary")
+    st.markdown("- **/research** — full crew")
     st.markdown("- **Research panel** — crew without slash command")
     st.markdown("---")
     st.markdown("### Active stack")
@@ -153,7 +169,8 @@ with st.sidebar:
     st.markdown("### Tips")
     st.markdown("- Search is always external (DDG)")
     st.markdown("- Chat never calls localhost Ollama")
-    st.markdown("- Crew may still use its own LLM config in Assistant_agents")
+    st.markdown("- Crew uses its own LLM config in Assistant_agents")
+    st.markdown("- Free OpenRouter models are rate limited and log prompts: no confidential data")
     st.markdown("---")
     if st.button("Clear chat"):
         st.session_state.messages = st.session_state.messages[:1]
@@ -246,7 +263,7 @@ st.divider()
 st.subheader("🔬 Research / Crew")
 st.write(
     "Quick search uses **DuckDuckGo** only. "
-    "**Run crew** calls deep_research (configure that module for cloud if needed)."
+    "**Run crew** calls deep_research (Groq → OpenRouter free → HF, per Assistant_agents)."
 )
 
 research_goal = st.text_area(
