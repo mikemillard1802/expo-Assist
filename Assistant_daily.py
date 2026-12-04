@@ -7,7 +7,13 @@ from datetime import datetime
 
 from crewai import Crew, Process, Task
 
-from Assistant_agents import orchestrator, researcher, writer, report_writer
+from Assistant_agents import (
+    orchestrator,
+    researcher,
+    writer,
+    report_writer,
+    RESEARCHER_LLM_CHAIN,
+)
 
 today_date = datetime.now().strftime("%Y-%m-%d")
 daily_folder = f"./daily_artifacts/{today_date}"
@@ -78,14 +84,24 @@ def run_execution(goal: str, plan: str) -> str:
         "Produce the validation / next-steps report."
     )
 
-    exec_crew = Crew(
-        agents=[researcher, writer, report_writer],
-        tasks=[research_task, write_task, validate_task],
-        process=Process.sequential,
-        verbose=True,
-        memory=False,
-    )
-    return str(exec_crew.kickoff())
+    # Try each researcher LLM in turn; a tool-call parse failure on one model
+    # (e.g. Groq output_parse_failed) should not kill the whole run.
+    last_err = None
+    for llm in RESEARCHER_LLM_CHAIN:
+        researcher.llm = llm
+        exec_crew = Crew(
+            agents=[researcher, writer, report_writer],
+            tasks=[research_task, write_task, validate_task],
+            process=Process.sequential,
+            verbose=True,
+            memory=False,
+        )
+        try:
+            return str(exec_crew.kickoff())
+        except Exception as e:
+            last_err = e
+            print(f"[retry] researcher LLM {getattr(llm, 'model', llm)} failed: {e}")
+    raise RuntimeError(f"All researcher LLMs failed. Last error: {last_err}")
 
 
 def deep_research(goal: str, auto_confirm: bool = True) -> str:
